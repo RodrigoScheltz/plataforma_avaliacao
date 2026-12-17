@@ -1713,10 +1713,16 @@ async function submitTest(test) {
     score
   };
 
-  await supabase.from('submissions').insert(submission);
+  const { error } = await supabase.from('submissions').insert(submission);
   
   btn.innerHTML = originalText;
   btn.disabled = false;
+
+  if (error) {
+    console.error('Erro ao entregar prova:', error);
+    showToast('Erro ao salvar respostas: ' + error.message, 'error');
+    return;
+  }
   
   showToast('Prova entregue com sucesso!', 'success');
   showView('student-dashboard-view');
