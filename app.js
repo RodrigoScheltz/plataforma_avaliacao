@@ -1918,13 +1918,13 @@ window.viewTestSubmissions = async function(testId) {
   document.getElementById('evaluate-test-title').innerText = `Respostas: ${test.title}`;
   
   const tbody = document.getElementById('evaluate-submissions-tbody');
-  tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;"><i class="fa-solid fa-spinner fa-spin"></i> Carregando respostas...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;"><i class="fa-solid fa-spinner fa-spin"></i> Carregando respostas...</td></tr>';
   
   const { data: submissions } = await supabase.from('submissions').select('*, users(name, level)').eq('test_id', testId);
   
   tbody.innerHTML = '';
   if (!submissions || submissions.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5">Nenhum aluno respondeu ainda.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6">Nenhum aluno respondeu ainda.</td></tr>';
     return;
   }
 
@@ -1942,8 +1942,35 @@ window.viewTestSubmissions = async function(testId) {
             ${sub.needs_grading ? 'Pendente' : 'Avaliada'}
           </span>
         </td>
+        <td>
+          <button class="btn btn-danger" style="padding: 4px 8px; font-size: 12px;" onclick="deleteSubmission('${sub.id}', '${testId}')" title="Excluir Resposta">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </td>
       </tr>
     `;
+  });
+};
+
+window.deleteSubmission = function(submissionId, testId) {
+  showConfirm('Tem certeza que deseja eliminar esta resposta? O aluno poderá refazer a prova.', async () => {
+    const { data, error } = await supabase
+      .from('submissions')
+      .delete()
+      .eq('id', submissionId)
+      .select('id');
+
+    if (error) {
+      console.error('Erro ao excluir resposta:', error);
+      showToast('Erro ao excluir resposta: ' + error.message, 'error');
+      return;
+    }
+    if (!data || data.length === 0) {
+      showToast('Não foi possível excluir a resposta. Verifique as permissões (RLS) no Supabase.', 'error');
+      return;
+    }
+    showToast('Resposta eliminada com sucesso!', 'success');
+    viewTestSubmissions(testId);
   });
 };
 
