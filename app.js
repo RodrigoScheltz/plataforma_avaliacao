@@ -635,14 +635,19 @@ window.toggleUserActive = function(userId, currentlyActive) {
   const confirmLabel = nextActive ? 'Sim, Reativar' : 'Sim, Desativar';
 
   showConfirm(msg, async () => {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('users')
       .update({ is_active: nextActive })
-      .eq('id', userId);
+      .eq('id', userId)
+      .select('id');
 
     if (error) {
       console.error('Erro ao atualizar status do usuário:', error);
       showToast('Erro ao atualizar status do usuário: ' + error.message, 'error');
+      return;
+    }
+    if (!data || data.length === 0) {
+      showToast('Não foi possível atualizar o usuário. Verifique as permissões (RLS) no Supabase.', 'error');
       return;
     }
     showToast(nextActive ? 'Usuário reativado com sucesso!' : 'Usuário desativado com sucesso!', 'success');
