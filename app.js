@@ -494,7 +494,7 @@ document.getElementById('user-form').addEventListener('submit', async (e) => {
     editingUserId = null;
   } else {
     // Verificar e-mail existente
-    const { data: existing } = await supabase.from('users').select('id').eq('email', email).single();
+    const { data: existing } = await supabase.from('users').select('id').eq('email', email).maybeSingle();
     if (existing) {
       showToast('Login já cadastrado', 'error');
       btn.innerHTML = originalText;
@@ -513,8 +513,11 @@ document.getElementById('user-form').addEventListener('submit', async (e) => {
     });
     
     if (createError) {
-      showToast('Erro ao criar usuário', 'error');
+      showToast('Erro ao criar usuário: ' + (createError.message || 'Erro desconhecido'), 'error');
       console.error(createError);
+      btn.innerHTML = originalText;
+      btn.disabled = false;
+      return;
     }
   }
   
