@@ -173,6 +173,13 @@
                 <option value="STUDENT">Aluno</option>
               </select>
             </div>
+            <div class="input-group" style="flex: 1; margin: 0;">
+              <select id="filter-users-status" class="input-control" onchange="renderUsers()">
+                <option value="TODOS">Todos os status</option>
+                <option value="ATIVO" selected>Ativos</option>
+                <option value="INATIVO">Inativos</option>
+              </select>
+            </div>
           </div>
           <table class="data-table">
             <thead>
@@ -182,6 +189,7 @@
                 <th>Perfil</th>
                 <th>Nível</th>
                 <th>Time</th>
+                <th>Status</th>
                 <th>Ações</th>
               </tr>
             </thead>

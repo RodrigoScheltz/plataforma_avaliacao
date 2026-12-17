@@ -317,7 +317,7 @@ document.getElementById('real-login-form').addEventListener('submit', async (e) 
   // Busca os dados complementares do perfil
   const { data: userProfile, error: profileError } = await supabase
     .from('users')
-    .select('id, name, email, role, profile, level, team_id')
+    .select('id, name, email, role, profile, level, team_id, is_active')
     .eq('id', authData.user.id)
     .single();
 
@@ -327,6 +327,12 @@ document.getElementById('real-login-form').addEventListener('submit', async (e) 
   if (profileError || !userProfile) {
     showToast(`Erro no perfil: ${profileError ? profileError.message : 'Não encontrado'}`, 'error');
     console.error('Profile Error:', profileError);
+    return;
+  }
+
+  if (userProfile.is_active === false) {
+    await supabase.auth.signOut();
+    showToast('Usuário desativado. Entre em contato com o gestor.', 'error');
     return;
   }
   
@@ -550,20 +556,24 @@ window.editUser = async function(userId) {
 
 window.renderUsers = async function() {
   const tbody = document.getElementById('users-tbody');
-  if (tbody.innerHTML.trim() === '') tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;"><i class="fa-solid fa-spinner fa-spin"></i> Carregando usuários...</td></tr>';
+  if (tbody.innerHTML.trim() === '') tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;"><i class="fa-solid fa-spinner fa-spin"></i> Carregando usuários...</td></tr>';
   
   const searchInput = document.getElementById('search-users');
   const roleSelect = document.getElementById('filter-users-role');
+  const statusSelect = document.getElementById('filter-users-status');
   const searchStr = searchInput ? searchInput.value.toLowerCase() : '';
   const roleFilter = roleSelect ? roleSelect.value : 'TODOS';
+  const statusFilter = statusSelect ? statusSelect.value : 'ATIVO';
   
-  let query = supabase.from('users').select('id, name, email, role, profile, level, team_id, teams(name)').order('name', { ascending: true });
+  let query = supabase.from('users').select('id, name, email, role, profile, level, team_id, is_active, teams(name)').order('name', { ascending: true });
   if (roleFilter !== 'TODOS') query = query.eq('role', roleFilter);
+  if (statusFilter === 'ATIVO') query = query.eq('is_active', true);
+  if (statusFilter === 'INATIVO') query = query.eq('is_active', false);
   if (searchStr) query = query.or(`name.ilike.%${searchStr}%,email.ilike.%${searchStr}%`);
   
   const { data: users, error } = await query;
   if (error) {
-    tbody.innerHTML = '<tr><td colspan="6">Erro ao carregar usuários.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7">Erro ao carregar usuários.</td></tr>';
     return;
   }
   
@@ -572,21 +582,27 @@ window.renderUsers = async function() {
   let html = '';
   users.forEach(u => {
     const teamName = u.teams ? u.teams.name : '-';
+    const isActive = u.is_active !== false;
+    const statusBadge = isActive
+      ? '<span class="badge badge-blue">Ativo</span>'
+      : '<span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444;">Inativo</span>';
+    const toggleBtn = isActive
+      ? `<button class="btn btn-danger" style="padding: 4px 8px; font-size: 12px;" onclick="toggleUserActive('${u.id}', true)" title="Desativar Usuário"><i class="fa-solid fa-user-slash"></i></button>`
+      : `<button class="btn" style="padding: 4px 8px; font-size: 12px; background: #10b981; border: none; color: #fff;" onclick="toggleUserActive('${u.id}', false)" title="Reativar Usuário"><i class="fa-solid fa-user-check"></i></button>`;
     html += `
-      <tr>
+      <tr style="${isActive ? '' : 'opacity: 0.65;'}">
         <td>${u.name}</td>
         <td>${u.email}</td>
         <td><span class="badge ${u.role === 'EVALUATOR' ? 'badge-purple' : 'badge-blue'}">${u.role === 'EVALUATOR' ? 'Gestor' : 'Aluno'}</span></td>
         <td>${u.level || '-'} - ${u.profile || '-'}</td>
         <td>${teamName}</td>
+        <td>${statusBadge}</td>
         <td style="display: flex; gap: 8px;">
           <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="editUser('${u.id}')">Editar</button>
           <button class="btn" style="padding: 4px 8px; font-size: 12px; background: var(--warning, #f5a623); border: none; color: #fff;" onclick="generateNewPassword('${u.id}')" title="Gerar Nova Senha">
             <i class="fa-solid fa-key"></i>
           </button>
-          <button class="btn btn-danger" style="padding: 4px 8px; font-size: 12px;" onclick="deleteUser('${u.id}')" title="Excluir Usuário">
-            <i class="fa-solid fa-trash"></i>
-          </button>
+          ${toggleBtn}
         </td>
       </tr>
     `;
@@ -611,17 +627,27 @@ window.handleStudentSearch = function(value) {
   }
 };
 
-window.deleteUser = function(userId) {
-  showConfirm('Atenção: Tem certeza que deseja excluir este usuário? Esta ação não pode ser desfeita.', async () => {
-    const { error } = await supabase.rpc('delete_user_account', { p_user_id: userId });
+window.toggleUserActive = function(userId, currentlyActive) {
+  const nextActive = !currentlyActive;
+  const msg = nextActive
+    ? 'Deseja reativar este usuário? Ele voltará a ter acesso à plataforma.'
+    : 'Tem certeza que deseja desativar este usuário? Ele perderá o acesso, mas seu histórico será mantido.';
+  const confirmLabel = nextActive ? 'Sim, Reativar' : 'Sim, Desativar';
+
+  showConfirm(msg, async () => {
+    const { error } = await supabase
+      .from('users')
+      .update({ is_active: nextActive })
+      .eq('id', userId);
+
     if (error) {
-      console.error('Erro ao excluir usuário:', error);
-      showToast('Erro ao excluir usuário: ' + error.message, 'error');
+      console.error('Erro ao atualizar status do usuário:', error);
+      showToast('Erro ao atualizar status do usuário: ' + error.message, 'error');
       return;
     }
-    showToast('Usuário excluído com sucesso!', 'success');
+    showToast(nextActive ? 'Usuário reativado com sucesso!' : 'Usuário desativado com sucesso!', 'success');
     renderUsers();
-  });
+  }, confirmLabel);
 };
 
 window.generateNewPassword = function(userId) {
